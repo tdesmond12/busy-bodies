@@ -61,7 +61,7 @@
   <div><span class="mark">BB</span></div>
   <h1>Busy Bodies</h1>
   <div class="sub">User Guide — workouts, nutrition &amp; coaching for busy parents</div>
-  <div class="meta">tdesmond12.github.io/busy-bodies<br>Guide version: December 31, 2026 (new layout, Find my plan, iPhone widget)</div>
+  <div class="meta">tdesmond12.github.io/busy-bodies<br>Guide version: December 31, 2026 (new layout, Find my plan, iPhone widget workouts)</div>
 </div>
 
 <div class="toc">
@@ -347,7 +347,7 @@
     <tr><td>Workout settings</td><td>Days, minutes, level, goals and main focus, equipment, cardio, low-impact.</td></tr>
     <tr><td>Low-carb diet</td><td>Keto (20 g net), strict (50 g), low-carb (100 g) or a custom limit, with optional net carbs.</td></tr>
     <tr><td>Intermittent fasting</td><td>On/off and fasting goal. Shows the fasting card, tracking and coach guidance.</td></tr>
-    <tr><td>iPhone widget</td><td>Link the Claude Home Screen widget with the 8-letter code it shows. On workout days it shows today's workout: <b>Done as planned</b> logs it in one tap, or <b>Adjust</b> lets you skip a move or change sets first (the large size shows every move with a tick and − / +). On other days it shows your milestone practice with <b>Log</b>. <b>Undo</b> takes a log back. What you log joins your history, with the same targets and suggested weights as Play, the next time you open Busy Bodies signed in, and opening the app sends the widget your coming workouts. Unlink it from the same card.</td></tr>
+    <tr><td>iPhone widget</td><td>Link the Claude Home Screen widget with the 8-letter code it shows. On workout days it shows today's workout: <b>Done as planned</b> logs it in one tap, or <b>Adjust</b> lets you skip a move or change sets first (the large size shows every move with a tick and − / +). On other days it shows your milestone practice with <b>Log</b>. The widget checks for new workouts every hour; on the large size, <b>↻</b> checks right away. <b>Edit Widget</b> picks which milestone it shows. <b>Undo</b> takes a log back. What you log joins your history, with the same targets and suggested weights as Play, the next time you open Busy Bodies signed in, and opening the app sends the widget your coming workouts. Unlink it from the same card.</td></tr>
     <tr><td>Backup &amp; restore</td><td>Download all your data as a file, or restore it from one.</td></tr>
     <tr><td>Reset</td><td><i>Redo setup</i> (keeps your history) or <i>Erase everything</i>.</td></tr>
     <tr><td>Plan layout</td><td>⋯ Week → <b>Classic layout</b> switches back to the original Plan page. A button at its top switches back.</td></tr>
@@ -358,6 +358,7 @@
     <tr><th style="width:32%">If…</th><th>Try this</th></tr>
     <tr><td>A new feature isn't showing</td><td>Fully close the app (swipe it away) and reopen it.</td></tr>
     <tr><td>Widget workouts aren't in my history</td><td>Open Busy Bodies signed in; it brings them in automatically. If Profile says linking needs the newest Firestore rules, publish them in Firebase.</td></tr>
+    <tr><td>The widget doesn't show today's workout</td><td>Edit Widget only picks the milestone for rest days; the workout shows by itself on workout days once the widget has your plan. Make sure the newest Firestore rules are published, open Busy Bodies signed in (that sends the widget your coming workouts), then tap <b>↻</b> on the large widget or wait up to an hour. If it shows a code and <b>Link</b>, enter the code under Profile → iPhone widget first.</td></tr>
     <tr><td>The coach says it hit a usage limit</td><td>The free AI allowance resets daily. Try again later, or the owner can switch the Firebase project to pay-as-you-go.</td></tr>
     <tr><td>A food isn't found</td><td>Try fewer words or the brand name, scan the barcode, or use Enter manually.</td></tr>
     <tr><td>Barcode camera won't start</td><td>Allow camera access when asked, or use "take a photo" or type the number.</td></tr>
