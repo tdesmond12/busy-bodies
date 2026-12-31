@@ -41,7 +41,7 @@ service cloud.firestore {
     function widgetEntry(d) {
       return (d.type == 'hello' && d.keys().hasOnly(['type']))
           || (d.type == 'session' && d.keys().hasOnly(['type', 'name', 'ex', 'date', 'at'])
-            && d.name is string && d.name.size() <= 60 && d.ex is string && d.ex.size() >= 3 && d.ex.size() <= 600
+            && d.name is string && d.name.size() <= 60 && d.ex is string && d.ex.size() >= 3 && d.ex.size() <= 1500
             && d.date is string && d.date.size() == 10 && d.at is int)
           || (d.type == 'workout' && d.keys().hasOnly(['type', 'ms', 'level', 'amount', 'sets', 'date', 'at'])
             && d.ms is string && d.ms.size() <= 40 && d.level is int && d.level >= 0 && d.level <= 20
