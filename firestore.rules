@@ -15,5 +15,27 @@ service cloud.firestore {
                     && (resource.data.tvUid == request.auth.uid || request.resource.data.phoneUid == request.auth.uid);
       allow delete: if request.auth != null && resource.data.tvUid == request.auth.uid;
     }
+    // iPhone widget: the signed-in app claims widgetInbox/{CODE} with the code the widget shows. The widget itself can't
+    // sign in: it can only add or take back small workout entries in a claimed inbox. Only the owner can read anything.
+    match /widgetInbox/{code} {
+      allow create: if realUser() && code.matches('[A-Z]{8}') && request.resource.data.keys().hasOnly(['uid', 'created'])
+                    && request.resource.data.uid == request.auth.uid;
+      allow read, delete: if realUser() && resource.data.uid == request.auth.uid;
+      match /items/{id} {
+        allow create: if exists(/databases/$(database)/documents/widgetInbox/$(code))
+                      && id.matches('[a-z0-9]{12,40}') && widgetEntry(request.resource.data);
+        allow read: if inboxOwner(database, code);
+        allow delete: if true;   // needs the inbox code and the entry's random id: Undo on the widget, and the app after importing
+      }
+    }
+    function realUser() { return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
+    function inboxOwner(db, code) { return realUser() && get(/databases/$(db)/documents/widgetInbox/$(code)).data.uid == request.auth.uid; }
+    function widgetEntry(d) {
+      return (d.type == 'hello' && d.keys().hasOnly(['type']))
+          || (d.type == 'workout' && d.keys().hasOnly(['type', 'ms', 'level', 'amount', 'sets', 'date', 'at'])
+            && d.ms is string && d.ms.size() <= 40 && d.level is int && d.level >= 0 && d.level <= 20
+            && d.amount is int && d.amount >= 1 && d.amount <= 600 && d.sets is int && d.sets >= 1 && d.sets <= 10
+            && d.date is string && d.date.size() == 10 && d.at is int);
+    }
   }
 }
