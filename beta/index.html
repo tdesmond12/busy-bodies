@@ -1053,13 +1053,6 @@ function firestoreBackend(F, db, uid){
       for(let i=0;i<ops.length;i+=400){ const b=F.writeBatch(db); ops.slice(i,i+400).forEach(op=>op(b)); await b.commit(); }
       await F.setDoc(userRef, clean(account));
     },
-    // iPhone widget inbox (see importWidget): widgetInbox/{CODE} belongs to this account; the widget drops workouts in its items.
-    async widgetCodes(){ const s=await F.getDocs(F.query(F.collection(db,'widgetInbox'), F.where('uid','==',uid))); return s.docs.map(d=>d.id); },
-    async linkWidget(code){ await F.setDoc(F.doc(db,'widgetInbox',code), {uid, created:Date.now()}); },
-    async unlinkWidget(code){ await F.deleteDoc(F.doc(db,'widgetInbox',code)); },
-    async widgetItems(code){ const s=await F.getDocs(F.collection(db,'widgetInbox',code,'items')); return s.docs.map(d=>({...d.data(), id:d.id})); },
-    async clearWidgetItem(code, id){ await F.deleteDoc(F.doc(db,'widgetInbox',code,'items',id)); },
-    async putWorkout(id, w){ await F.setDoc(F.doc(wCol,id), clean(w)); },
     async getChat(){ const s=await F.getDoc(chatRef); return s.exists() ? (s.data().messages||[]) : []; },
     async saveChat(m){ await F.setDoc(chatRef, {messages: clean(m.slice(-60))}); },
     async getDay(date){ const s=await F.getDoc(F.doc(dCol,date)); return s.exists() ? s.data() : null; },
@@ -2397,7 +2390,6 @@ function viewProfile(){
       <label class="toggle"><input type="checkbox" id="fastOn" ${fastingOn()?'checked':''}><span>I do intermittent fasting <span class="muted small">— log meal times on Nutrition, track fasts on Progress, and the coach factors it in</span></span></label>
       ${fastingOn()?`<label class="f" for="fastPlanP">Fasting goal</label><select id="fastPlanP">${Object.entries(FAST_PLANS).filter(([k])=>k).map(([k,l])=>`<option value="${k}" ${String(nutritionSettings().fastPlan||'16')===k?'selected':''}>${l} — fast ${k} hours</option>`).join('')}</select>`:''}
     </div>
-    ${S.user?`<div class="card" id="widgetCard">${widgetCardHtml()}</div>`:''}
     <div class="card">
       <h2>Your data</h2>
       <p class="small muted" style="margin-top:0">${S.user?'Your data is saved to your account. You can still download a backup copy.':'Everything is saved in this browser on this device. Download a backup now and then. You can restore it here or on another device.'}</p>
@@ -2446,7 +2438,7 @@ function viewProfile(){
 
   if(tab==='personal'){
     document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>resetAccount(b));
-    bindAccountCard(); bindWidgetCard();
+    bindAccountCard();
     { const redraw = () => { const y=window.scrollY; viewProfile(); window.scrollTo(0,y); };
       $('#lcOn').onchange = async e => { const ns = nutritionSettings(); ns.lowCarb = {...(ns.lowCarb||{type:'strict', limit:50, net:false}), on:e.target.checked}; await saveAccount(); toast(e.target.checked?`Low-carb on: ${ns.lowCarb.limit} g ${ns.lowCarb.net?'net ':''}carbs a day`:'Low-carb off'); redraw(); };
       $('#lcType')?.addEventListener('change', async e => { const lc = nutritionSettings().lowCarb, d = LOW_CARB[e.target.value]; lc.type = e.target.value; if(d.g){ lc.limit = d.g; lc.net = d.net; } else lc.limit = lc.limit || 75; await saveAccount(); toast(`Carb limit: ${lc.limit} g ${lc.net?'net':''}`); redraw(); });
@@ -4694,85 +4686,6 @@ async function checkMilestones(w){
   return msgs;
 }
 
-// ---------- iPhone widget inbox ----------
-// The widget can't sign in, so it drops each logged session into widgetInbox/{CODE}/items. When this account opens the app,
-// those become normal workouts (fixed ids, so a retry or a second device never adds one twice) and the inbox is emptied.
-const widgetCodeText = c => c.slice(0,4)+' '+c.slice(4);
-const cleanWidgetCode = v => String(v||'').toUpperCase().replace(/[^A-Z]/g,'');
-function widgetWorkout(it){
-  const def = MILESTONES[it.ms], lv = def && def.levels[it.level], ex = lv && EXBY[lv.ex];
-  const amount = Math.round(num(it.amount)), sets = Math.round(num(it.sets));
-  if(!ex || !(amount>=1 && amount<=600) || !(sets>=1 && sets<=10) || !/^\d{4}-\d{2}-\d{2}$/.test(it.date||'') || it.date>shiftDate(todayStr(),1)) return null;
-  return { date:it.date, dayName:`${def.title} practice`, cardioMin:0, effort:null, notes:'', source:'widget', createdAt:num(it.at)||Date.now(),
-    exercises:[{id:lv.ex, name:ex.name, pattern:ex.p, ms:{id:it.ms, level:it.level}, sets:Array.from({length:sets},()=>({r:amount}))}] };
-}
-let widgetBusy = false, widgetLast = 0;
-async function importWidget(){
-  const store = S.store;
-  if(widgetBusy || !S.ready || !S.user || !store?.widgetCodes) return;
-  widgetBusy = true; widgetLast = Date.now();
-  let added = 0; const msgs = [];
-  try{
-    const codes = await store.widgetCodes(); if(S.store!==store) return;
-    S.widgetCodes = codes; S.widgetErr = false;
-    for(const code of codes){
-      const items = (await store.widgetItems(code)).sort((a,b)=>num(a.at)-num(b.at));
-      for(const it of items){
-        if(S.store!==store) return;
-        const w = it.type==='workout' ? widgetWorkout(it) : null, id = 'wg-'+it.id;
-        if(w && !S.workouts.some(x=>x.id===id)){
-          await store.putWorkout(id, w); if(S.store!==store) return;
-          S.workouts.unshift({...w,id}); S.workouts.sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
-          added++; msgs.push(...await checkMilestones(w));
-        }
-        await store.clearWidgetItem(code, it.id);
-      }
-    }
-  }catch(e){ console.warn('Widget inbox', e); if(!S.widgetCodes) S.widgetErr = true; }
-  finally{ widgetBusy = false; S.askUp = false; }
-  if(added){
-    toast(msgs.length ? [...new Set(msgs)].join(' · ') : `Added ${added} workout${added===1?'':'s'} from your widget 💪`);
-    const tab = location.hash.slice(1) || 'today';   // redraw only screens with nothing half-typed on them
-    if(['today','progress','log','plan'].includes(tab) && !S.planEdit && !S.draft && !document.querySelector('.gym')) route();
-  }
-  drawWidgetCard();
-}
-function widgetCardHtml(){
-  if(!S.user) return '';
-  const codes = S.widgetCodes || [];
-  return `<h2>iPhone widget</h2>
-    <p class="small muted" style="margin-top:0">Log milestone practice from your Home Screen. Workouts from the widget join your history the next time you open Busy Bodies.</p>
-    ${S.widgetErr ? '<p class="small" style="color:var(--danger)">Widget linking needs the newest Firestore rules. Publish them in Firebase, then reload.</p>' : ''}
-    ${codes.map(c=>`<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b>${esc(widgetCodeText(c))}</b><div class="hint">Linked to your account</div></div><button class="btn sm" type="button" data-unlink="${esc(c)}">Unlink</button></div>`).join('')}
-    <label class="f" for="widgetCode">${codes.length?'Link another widget':'Code shown on the widget'}</label>
-    <div class="row"><input type="text" id="widgetCode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" style="flex:1"><button class="btn primary" type="button" id="widgetLink">Link</button></div>
-    <div id="widgetMsg" class="small" role="status" style="margin-top:8px"></div>`;
-}
-function drawWidgetCard(){
-  const c = document.getElementById('widgetCard'); if(!c || c.contains(document.activeElement)) return;
-  c.innerHTML = widgetCardHtml(); bindWidgetCard();
-}
-function bindWidgetCard(){
-  const card = document.getElementById('widgetCard'); if(!card || !S.user) return;
-  const say = t => { const m = $('#widgetMsg'); if(m) m.textContent = t; };
-  const redraw = () => { document.activeElement?.blur?.(); drawWidgetCard(); };
-  $('#widgetLink').onclick = async e => {
-    const code = cleanWidgetCode($('#widgetCode').value), b = e.currentTarget;
-    if(code.length!==8){ say('Enter the 8 letters shown on the widget.'); return; }
-    if((S.widgetCodes||[]).includes(code)){ say('That widget is already linked.'); return; }
-    b.disabled = true;
-    try{ await S.store.linkWidget(code); S.widgetCodes = [...(S.widgetCodes||[]), code]; S.widgetErr = false; redraw(); toast('Widget linked — now tap Link on the widget'); }
-    catch(err){ console.warn(err); b.disabled = false; say(err && err.code==='permission-denied' ? 'Couldn’t link. Check the code, and make sure the newest Firestore rules are published.' : 'Couldn’t link — check your connection and try again.'); }
-  };
-  card.querySelectorAll('[data-unlink]').forEach(b=>b.onclick = async () => {
-    if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to unlink'; return; }
-    b.disabled = true;
-    try{ await importWidget(); await S.store.unlinkWidget(b.dataset.unlink); S.widgetCodes = S.widgetCodes.filter(c=>c!==b.dataset.unlink); redraw(); toast('Widget unlinked'); }
-    catch(err){ console.warn(err); b.disabled = false; say('Couldn’t unlink — try again.'); }
-  });
-}
-document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && Date.now()-widgetLast>15000) importWidget(); });
-
 function viewMilestones(){
   const p = profile(), st = msState();
   if(!p){ $('#app').innerHTML += `<div class="card empty"><p>Set up your profile first.</p></div>`; return ''; }
@@ -5537,7 +5450,7 @@ const FIREBASE_CONFIG = {
   appId: "1:110083496082:web:6c5e21e8c76e3e6c8d6e4b",
 };
 const FIREBASE_VERSION = '12.15.0';
-const COACH_MODELS = ['gemini-3.8-flash','gemini-3.7-flash','gemini-3.5-flash']; // tried in order
+const COACH_MODELS = ['gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite']; // tried in order
 // App Check protects the coach's AI quota (Firebase now requires it for AI Logic).
 // Paste the reCAPTCHA Enterprise site key from Firebase → App Check here:
 const APPCHECK_SITE_KEY = '6LdHliEuAAAAAB7ePmKgbF7HsAY3ECpDOsZew6h6';
@@ -5576,7 +5489,7 @@ async function useLocal(){
   S.ready = true; renderBadge(); route();
 }
 async function useCloud(user){
-  S.user = user; S.ready = false; S.widgetCodes = null; S.widgetErr = false;
+  S.user = user; S.ready = false;
   $('#app').innerHTML = '<div class="loading">Loading your account…</div>';
   const cloud = firestoreBackend(FB.F, FB.db, user.uid);
   try{
@@ -5594,7 +5507,6 @@ async function useCloud(user){
     S.chat = await cloud.getChat();
     S.ready = true; renderBadge(); route();
     if(migrated) toast('Moved your saved workouts into your account');
-    importWidget();   // in the background: bring in anything logged on the iPhone widget
   }catch(e){
     console.error(e);
     const msg = e.code==='permission-denied' ? 'Firestore blocked access — check the security rules in Firebase.' :
