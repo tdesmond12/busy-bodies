@@ -16,7 +16,7 @@ Open the live site in Safari (iPhone) or Chrome (Android) → **Share → Add to
 
 ## Data
 - **Signed in (Google):** saved in Firestore — `users/{uid}` (profile + plan), `users/{uid}/workouts/{id}`, `users/{uid}/coach/chat`. Security rules are in `firestore.rules`.
-- **iPhone widget:** the widget can't sign in, so it adds entries to `widgetInbox/{CODE}/items`; the app moves them into your workouts the next time you open it signed in. Link it under Profile → iPhone widget.
+- **iPhone widget:** the widget can't sign in, so it adds entries to `widgetInbox/{CODE}/items`; the app moves them into your workouts the next time you open it signed in, and writes `widgetInbox/{CODE}/plan/week` (the coming workouts) for the widget to read. Link it under Profile → iPhone widget.
 - **Signed out:** saved in the browser (localStorage). Anything saved there moves into your account the first time you sign in.
 - **Profile → Your data** downloads or restores a backup.
 
