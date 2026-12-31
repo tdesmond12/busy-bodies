@@ -1055,7 +1055,9 @@ function firestoreBackend(F, db, uid){
     // iPhone widget inbox (see importWidget): widgetInbox/{CODE} belongs to this account; the widget drops workouts in its items.
     async widgetCodes(){ const s=await F.getDocs(F.query(F.collection(db,'widgetInbox'), F.where('uid','==',uid))); return s.docs.map(d=>d.id); },
     async linkWidget(code){ await F.setDoc(F.doc(db,'widgetInbox',code), {uid, created:Date.now()}); },
-    async unlinkWidget(code){ await F.deleteDoc(F.doc(db,'widgetInbox',code)); },
+    async unlinkWidget(code){ try{ await F.deleteDoc(F.doc(db,'widgetInbox',code,'plan','week')); }catch(e){} await F.deleteDoc(F.doc(db,'widgetInbox',code)); },
+    // A copy of the coming workouts that the widget can read with its code (names, sets and rep targets only).
+    async putWidgetPlan(code, data){ await F.setDoc(F.doc(db,'widgetInbox',code,'plan','week'), {data, at:Date.now()}); },
     async widgetItems(code){ const s=await F.getDocs(F.collection(db,'widgetInbox',code,'items')); return s.docs.map(d=>({...d.data(), id:d.id})); },
     async clearWidgetItem(code, id){ await F.deleteDoc(F.doc(db,'widgetInbox',code,'items',id)); },
     async putWorkout(id, w){ await F.setDoc(F.doc(wCol,id), clean(w)); },
@@ -1089,7 +1091,7 @@ async function setWeekPlan(key, days, how){
 }
 
 async function saveAccount(){
-  try{ await S.store.saveAccount(S.account); }
+  try{ await S.store.saveAccount(S.account); queueWidgetPlan(); }
   catch(e){ console.error(e); toast(e && e.code==='quota_exceeded' ? 'Storage is full — delete some old workouts.' : 'Couldn’t save. Check your connection.'); }
 }
 
@@ -4705,6 +4707,61 @@ function widgetWorkout(it){
   return { date:it.date, dayName:`${def.title} practice`, cardioMin:0, effort:null, notes:'', source:'widget', createdAt:num(it.at)||Date.now(),
     exercises:[{id:lv.ex, name:ex.name, pattern:ex.p, ms:{id:it.ms, level:it.level}, sets:Array.from({length:sets},()=>({r:amount}))}] };
 }
+// A whole planned workout logged from the widget ("Done as planned", or adjusted): ex = "exerciseId:sets,…".
+// The sets get the same targets and suggested weights Play would use.
+function widgetSession(it){
+  const date = it.date||'';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date) || date>shiftDate(todayStr(),1) || date<shiftDate(todayStr(),-30)) return null;
+  const want = new Map(String(it.ex||'').split(',').map(x=>x.split(':')).filter(([id,n])=>EXBY[id] && num(n)>=1).map(([id,n])=>[id, Math.min(10, Math.round(num(n)))]));
+  if(!want.size) return null;
+  const keep = {draft:S.draft, wk:S.planWeek}; let exercises = [], dayName = String(it.name||'Workout').slice(0,60);
+  try{
+    S.planWeek = ymd(weekStart(parseYmd(date)));
+    const pl = plan(), di = pl ? pl.days.findIndex(d=>d.weekday===DOW3[parseYmd(date).getDay()]) : -1;
+    if(di>=0){
+      startDraft(di, date); const day = pl.days[di];
+      const works = buildPlaySteps(S.draft, day).filter(x=>x.type==='work');
+      S.draft.exercises.forEach((e,i)=>{
+        const n = want.get(e.id); if(!n || !EXBY[e.id]) return; want.delete(e.id);
+        const ws = works.filter(w=>w.di===i), ex = EXBY[e.id];
+        const sets = Array.from({length:n},(_,j)=>{ const w = ws[Math.min(j, ws.length-1)] || {}; const o = {r: Math.max(1, Math.round(num(w.defReps)) || parseInt(rx(ex,profile()).text) || 10)}; const kg = num(w.weight); if(usesWeight(ex) && kg>0) o.w = kg; return o; });
+        exercises.push({id:e.id, name:ex.name, pattern:ex.p, ...(e.ms?{ms:e.ms}:{}), ...(e.prog?{prog:e.prog}:{}), sets});
+      });
+    }
+  }finally{ S.draft = keep.draft; S.planWeek = keep.wk; }
+  // Anything the plan no longer has still counts, with plain targets.
+  for(const [id,n] of want){ const ex = EXBY[id]; exercises.push({id, name:ex.name, pattern:ex.p, sets:Array.from({length:n},()=>({r: ex.t ? 30 : 10}))}); }
+  return { date, dayName, cardioMin:0, effort:null, notes:'', source:'widget', createdAt:num(it.at)||Date.now(), exercises };
+}
+function widgetPlanData(){
+  const keep = {draft:S.draft, wk:S.planWeek}, days = [], today = todayStr();
+  try{
+    for(const off of [0,1]){
+      S.planWeek = wkKey(off); const pl = plan(); if(!pl) continue;
+      pl.days.forEach((d,i)=>{
+        const date = shiftDate(S.planWeek, WEEK.indexOf(d.weekday)); if(date<today) return;
+        startDraft(i, date); const works = buildPlaySteps(S.draft, d).filter(x=>x.type==='work'), info = progDayInfo(d);
+        const x = S.draft.exercises.map((e,k)=>({e,k})).filter(({e})=>EXBY[e.id] && !(e.prog && (e.prog.flow || prDef(e.prog.id)?.kind==='meditate')))
+          .map(({e,k})=>{ const w = works.find(q=>q.di===k) || {}; return {id:e.id, n:EXBY[e.id].name, s:e.sets.length||1, r:String(w.target||'').slice(0,24)}; });
+        if(x.length) days.push({d:date, n:(info?.sub || d.name || 'Workout').slice(0,40), p:(info?.def?.title || '').slice(0,48), m:info?.minutes || profile().minutes || 30, x:x.slice(0,14)});
+      });
+    }
+  }catch(e){ console.warn('Widget plan', e); }
+  finally{ S.draft = keep.draft; S.planWeek = keep.wk; }
+  days.sort((a,b)=>a.d.localeCompare(b.d));
+  return JSON.stringify({v:1, made:today, days});
+}
+const widgetPlanSent = {};
+async function pushWidgetPlan(){
+  const store = S.store; if(!S.user || !store?.putWidgetPlan || !(S.widgetCodes||[]).length) return;
+  const data = widgetPlanData(); if(data.length > 30000) return;
+  for(const code of S.widgetCodes){
+    if(widgetPlanSent[code]===data) continue;
+    try{ await store.putWidgetPlan(code, data); widgetPlanSent[code] = data; }catch(e){ console.warn('Widget plan', e); }
+  }
+}
+let widgetPlanTimer = null;
+const queueWidgetPlan = () => { clearTimeout(widgetPlanTimer); widgetPlanTimer = setTimeout(pushWidgetPlan, 1500); };
 let widgetBusy = false, widgetLast = 0;
 async function importWidget(){
   const store = S.store;
@@ -4718,17 +4775,18 @@ async function importWidget(){
       const items = (await store.widgetItems(code)).sort((a,b)=>num(a.at)-num(b.at));
       for(const it of items){
         if(S.store!==store) return;
-        const w = it.type==='workout' ? widgetWorkout(it) : null, id = 'wg-'+it.id;
+        const w = it.type==='workout' ? widgetWorkout(it) : it.type==='session' ? widgetSession(it) : null, id = 'wg-'+it.id;
         if(w && !S.workouts.some(x=>x.id===id)){
           await store.putWorkout(id, w); if(S.store!==store) return;
           S.workouts.unshift({...w,id}); S.workouts.sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
-          added++; msgs.push(...await checkMilestones(w));
+          added++; msgs.push(...await checkMilestones(w)); if(it.type==='session') msgs.push(...await checkPrograms(w));
         }
         await store.clearWidgetItem(code, it.id);
       }
     }
   }catch(e){ console.warn('Widget inbox', e); if(!S.widgetCodes) S.widgetErr = true; }
   finally{ widgetBusy = false; S.askUp = false; }
+  queueWidgetPlan();
   if(added){
     toast(msgs.length ? [...new Set(msgs)].join(' · ') : `Added ${added} workout${added===1?'':'s'} from your widget 💪`);
     const tab = location.hash.slice(1) || 'today';   // redraw only screens with nothing half-typed on them
@@ -4740,7 +4798,7 @@ function widgetCardHtml(){
   if(!S.user) return '';
   const codes = S.widgetCodes || [];
   return `<h2>iPhone widget</h2>
-    <p class="small muted" style="margin-top:0">Log milestone practice from your Home Screen. Workouts from the widget join your history the next time you open Busy Bodies.</p>
+    <p class="small muted" style="margin-top:0">Log milestone practice and today's workout from your Home Screen. What you log there joins your history the next time you open Busy Bodies, and the widget gets your coming workouts each time you open the app.</p>
     ${S.widgetErr ? '<p class="small" style="color:var(--danger)">Widget linking needs the newest Firestore rules. Publish them in Firebase, then reload.</p>' : ''}
     ${codes.map(c=>`<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b>${esc(widgetCodeText(c))}</b><div class="hint">Linked to your account</div></div><button class="btn sm" type="button" data-unlink="${esc(c)}">Unlink</button></div>`).join('')}
     <label class="f" for="widgetCode">${codes.length?'Link another widget':'Code shown on the widget'}</label>
@@ -4760,7 +4818,7 @@ function bindWidgetCard(){
     if(code.length!==8){ say('Enter the 8 letters shown on the widget.'); return; }
     if((S.widgetCodes||[]).includes(code)){ say('That widget is already linked.'); return; }
     b.disabled = true;
-    try{ await S.store.linkWidget(code); S.widgetCodes = [...(S.widgetCodes||[]), code]; S.widgetErr = false; redraw(); toast('Widget linked — now tap Link on the widget'); }
+    try{ await S.store.linkWidget(code); S.widgetCodes = [...(S.widgetCodes||[]), code]; S.widgetErr = false; redraw(); pushWidgetPlan(); toast('Widget linked — now tap Link on the widget'); }
     catch(err){ console.warn(err); b.disabled = false; say(err && err.code==='permission-denied' ? 'Couldn’t link. Check the code, and make sure the newest Firestore rules are published.' : 'Couldn’t link — check your connection and try again.'); }
   };
   card.querySelectorAll('[data-unlink]').forEach(b=>b.onclick = async () => {

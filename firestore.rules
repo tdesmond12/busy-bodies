@@ -27,11 +27,22 @@ service cloud.firestore {
         allow read: if inboxOwner(database, code);
         allow delete: if true;   // needs the inbox code and the entry's random id: Undo on the widget, and the app after importing
       }
+      // The coming workouts (names, sets, rep targets), written by the owner's app, read by the widget with its code.
+      match /plan/{doc} {
+        allow read: if doc == 'week' && exists(/databases/$(database)/documents/widgetInbox/$(code));
+        allow write: if doc == 'week' && inboxOwner(database, code)
+                     && request.resource.data.keys().hasOnly(['data', 'at']) && request.resource.data.data is string
+                     && request.resource.data.data.size() <= 30000 && request.resource.data.at is int;
+        allow delete: if inboxOwner(database, code);
+      }
     }
     function realUser() { return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
     function inboxOwner(db, code) { return realUser() && get(/databases/$(db)/documents/widgetInbox/$(code)).data.uid == request.auth.uid; }
     function widgetEntry(d) {
       return (d.type == 'hello' && d.keys().hasOnly(['type']))
+          || (d.type == 'session' && d.keys().hasOnly(['type', 'name', 'ex', 'date', 'at'])
+            && d.name is string && d.name.size() <= 60 && d.ex is string && d.ex.size() >= 3 && d.ex.size() <= 600
+            && d.date is string && d.date.size() == 10 && d.at is int)
           || (d.type == 'workout' && d.keys().hasOnly(['type', 'ms', 'level', 'amount', 'sets', 'date', 'at'])
             && d.ms is string && d.ms.size() <= 40 && d.level is int && d.level >= 0 && d.level <= 20
             && d.amount is int && d.amount >= 1 && d.amount <= 600 && d.sets is int && d.sets >= 1 && d.sets <= 10
