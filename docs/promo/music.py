@@ -44,6 +44,6 @@ for bar in range(int(DUR / (4 * beat)) + 1):
 fade = np.minimum(1, t / 1.0) * np.minimum(1, (DUR - t) / 2.0)
 out *= fade; out /= np.max(np.abs(out)) * 1.12
 pcm = (out * 32767).astype(np.int16)
-with wave.open('/home/claude/promo/music.wav', 'wb') as w:
+with wave.open('music.wav', 'wb') as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
 print('ok')

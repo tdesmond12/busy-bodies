@@ -11,8 +11,8 @@ Build: `python3 music.py`, then `python3 render.py video`, then join the scenes:
 
 Check single frames first: `python3 render.py frames "7:2,7:5.5"`.
 
-## To add next time the video is made
-- **Widget weights (added Dec 31, 2026):** the widget now logs the weight for each set, in 2.5 lb steps,
-  starting from your prior weight. Show it in the widget scene (scene 7): Adjust stepping through
-  "Set 2 of 3" with − / + going 35 → 37.5 lb, or the large widget's set rows. Suggested caption:
-  "Log the weight for every set".
+## Done
+- Jan 1, 2027: the widget scene (14 s) shows Done as planned, then Adjust setting the weight of a set (35 → 37.5 lb, 2.5 lb steps from your last weight).
+
+## Still open
+- Voiceover: script and timings in `voiceover.md`. This workspace has no text-to-speech voice, so it needs a recording (or a TTS voice file) to mix in; the command is in that file.
