@@ -5,3 +5,6 @@ music.wav
 list.txt
 f_*.jpg
 *.mp4
+*.onnx
+voices-*.bin
+voiceover.wav

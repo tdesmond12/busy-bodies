@@ -14,5 +14,6 @@ Check single frames first: `python3 render.py frames "7:2,7:5.5"`.
 ## Done
 - Jan 1, 2027: the widget scene (14 s) shows Done as planned, then Adjust setting the weight of a set (35 → 37.5 lb, 2.5 lb steps from your last weight).
 
-## Still open
-- Voiceover: script and timings in `voiceover.md`. This workspace has no text-to-speech voice, so it needs a recording (or a TTS voice file) to mix in; the command is in that file.
+- Jan 1, 2027: voiceover added (Kokoro, voice af_heart; `voiceover.py`, script in `voiceover.md`), mixed over the music at 28% and normalized to -16 LUFS:
+
+    ffmpeg -i video.mp4 -i music.wav -i voiceover.wav -filter_complex "[1:a]aresample=44100,volume=0.28[m];[2:a]aresample=44100[v];[m][v]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart Busy-Bodies-Promo.mp4
