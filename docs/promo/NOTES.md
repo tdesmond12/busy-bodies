@@ -17,3 +17,5 @@ Check single frames first: `python3 render.py frames "7:2,7:5.5"`.
 - Jan 1, 2027: voiceover added (Kokoro, voice af_heart; `voiceover.py`, script in `voiceover.md`), mixed over the music at 28% and normalized to -16 LUFS:
 
     ffmpeg -i video.mp4 -i music.wav -i voiceover.wav -filter_complex "[1:a]aresample=44100,volume=0.28[m];[2:a]aresample=44100[v];[m][v]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart Busy-Bodies-Promo.mp4
+
+- Jan 2, 2027: supersets (🔗 between two exercises in the builder or a day's Edit; A1/A2 labels; Play alternates with 15 s between). Show this in the builder scene next time.

@@ -588,6 +588,10 @@ button.tcard{cursor:pointer}
 .blist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .brow{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
 .brow .n{width:20px;text-align:center;font-weight:700;color:var(--muted)}.brow .t{flex:1;min-width:0}.brow .t b{display:block}
+.sslink{align-self:center;margin:-2px 0;padding:3px 12px;border-radius:999px;border:1px dashed var(--line);background:var(--bg,transparent);color:var(--muted);font:600 11px Inter;cursor:pointer;min-height:26px}
+.sslink.on{border-style:solid;border-color:rgba(198,244,50,.55);background:rgba(198,244,50,.12);color:var(--accent)}
+.brow.ssrow{border-color:rgba(198,244,50,.4);border-left:3px solid rgba(198,244,50,.6)}.brow.ssrow .n{color:var(--accent);font-size:12px;width:22px}
+.exlist2 .sslink{display:block;margin:2px auto}
 .brow .bbtns{display:flex;gap:2px}.brow .bbtns .iconbtn:disabled{opacity:.3}
 .bfill{width:auto;flex:1}
 .pksheet{max-height:90vh;display:flex;flex-direction:column}
@@ -1238,23 +1242,25 @@ function openPlanBuilder(opts={}){
   const p = profile(); if(!p){ toast('Fill in your profile first'); go('profile'); return; }
   const main = prState().active.find(e=>e.mode==='replace'), base = S.account.plan;
   const B = {days:{}, picker:null};
-  const blank = w => ({name:'', exercises:[]});
+  const blank = w => ({name:'', exercises:[], links:[]});
   if(opts.days) opts.days.forEach(w=>B.days[w] = blank(w));
-  else if(!main && base && base.days.length) base.days.forEach(d=>{ if(d.key!=='program') B.days[d.weekday] = {name:d.name||'', exercises:(d.exercises||[]).filter(id=>EXBY[id])}; });
+  else if(!main && base && base.days.length) base.days.forEach(d=>{ if(d.key!=='program'){ const x = {name:d.name||'', exercises:(d.exercises||[]).filter(id=>EXBY[id]), links:[...(d.links||[])]}; cleanLinks(x); B.days[d.weekday] = x; } });
   if(!Object.keys(B.days).length) suggestDays(Math.max(2, Math.min(6, +p.days||3))).forEach(w=>B.days[w] = blank(w));
   const order = () => WEEK.filter(w=>B.days[w]);
   const defName = w => { const d = B.days[w]; if(d.name.trim()) return d.name.trim(); return `Day ${order().indexOf(w)+1}`; };
   const el = document.createElement('div'); el.className = 'builder'; document.body.classList.add('noscroll');
   const close = () => { el.remove(); document.body.classList.remove('noscroll'); };
   const total = () => order().reduce((a,w)=>a+B.days[w].exercises.length, 0);
-  const dayCard = w => { const d = B.days[w];
+  const dayCard = w => { const d = B.days[w], gs = cleanLinks(d);
     return `<div class="card bday" data-bday="${w}">
       <div class="row" style="gap:10px;align-items:center"><span class="bdow">${w}</span>
         <input type="text" class="bname" data-bname="${w}" value="${esc(d.name)}" placeholder="Name it, e.g. Push (else ${esc(defName(w))})" maxlength="40" aria-label="Name for ${w}"></div>
-      ${d.exercises.length ? `<div class="blist">${d.exercises.map((id,i)=>{ const e = EXBY[id], r = rx(e,p), ok = canDo(e,p);
-        return `<div class="brow"><span class="n">${i+1}</span><div class="t"><b>${esc(e.name)}</b><span class="hint">${esc(e.m || PATTERN_LABEL[e.p] || '')} · ${esc(r.text)}${ok?'':' · <span style="color:var(--warn,#f5a623)">needs '+esc(needsText(e))+'</span>'}</span></div>
-          <div class="bbtns"><button class="iconbtn" data-bup="${w}:${i}" aria-label="Move ${esc(e.name)} up" ${i===0?'disabled':''}>↑</button><button class="iconbtn" data-bdown="${w}:${i}" aria-label="Move ${esc(e.name)} down" ${i===d.exercises.length-1?'disabled':''}>↓</button><button class="iconbtn" data-bdel="${w}:${i}" aria-label="Remove ${esc(e.name)}">${ICON_X}</button></div></div>`; }).join('')}</div>
-        <div class="hint" style="margin:6px 2px 0">${d.exercises.length} exercise${d.exercises.length===1?'':'s'} · about ${estMinutes({key:'custom', exercises:d.exercises}, p)} min</div>`
+      ${d.exercises.length ? `<div class="blist">${d.exercises.map((id,i)=>{ const e = EXBY[id], r = rx(e,p), ok = canDo(e,p), g = gs[i], [st,en] = ssBlock(d,i), nx = d.exercises[i+1];
+        return `<div class="brow ${g?'ssrow':''}"><span class="n">${g?g.tag:i+1}</span><div class="t"><b>${esc(e.name)}</b><span class="hint">${esc(e.m || PATTERN_LABEL[e.p] || '')} · ${esc(r.text)}${ok?'':' · <span style="color:var(--warn,#f5a623)">needs '+esc(needsText(e))+'</span>'}</span></div>
+          <div class="bbtns"><button class="iconbtn" data-bup="${w}:${i}" aria-label="Move ${esc(e.name)} up" ${st===0?'disabled':''}>↑</button><button class="iconbtn" data-bdown="${w}:${i}" aria-label="Move ${esc(e.name)} down" ${en===d.exercises.length-1?'disabled':''}>↓</button><button class="iconbtn" data-bdel="${w}:${i}" aria-label="Remove ${esc(e.name)}">${ICON_X}</button></div></div>`
+          + (nx ? ssLinkBtn(!!(g && gs[i+1] && gs[i+1].g===g.g), e.name, EXBY[nx].name, `data-blink="${w}:${i}"`) : ''); }).join('')}</div>
+        ${d.exercises.length>1 && !gs.some(Boolean) ? `<div class="hint" style="margin:6px 2px 0">Tip: tap 🔗 between two exercises to do them as a superset.</div>` : ''}
+        <div class="hint" style="margin:6px 2px 0">${d.exercises.length} exercise${d.exercises.length===1?'':'s'} · about ${estMinutes({key:'custom', exercises:d.exercises, links:d.links}, p)} min${gs.some(Boolean)?' with supersets':''}</div>`
       : `<p class="hint" style="margin:10px 2px 0">No exercises yet. Add your own, or let Busy Bodies fill this day and change what you like.</p>`}
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-badd="${w}" style="flex:1">+ Add exercises</button>
         <select class="bfill" data-bfill="${w}" aria-label="Fill ${w} for me"><option value="">✨ Fill for me…</option>${Object.entries(BUILD_FILLS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>
@@ -1282,21 +1288,23 @@ function openPlanBuilder(opts={}){
     el.querySelectorAll('[data-bname]').forEach(i=>i.oninput = () => { B.days[i.dataset.bname].name = i.value; });
     el.querySelectorAll('[data-badd]').forEach(b=>b.onclick = () => openPicker(b.dataset.badd));
     el.querySelectorAll('[data-bfill]').forEach(s=>s.onchange = () => { const w = s.dataset.bfill, k = s.value; if(!k) return; fillDay(w, k); render(); toast(`Filled ${w} with ${BUILD_FILLS[k].toLowerCase()} — change anything you like`); });
-    const mv = (attr, fn) => el.querySelectorAll(`[${attr}]`).forEach(b=>b.onclick = () => { const [w,i] = b.getAttribute(attr).split(':'); fn(B.days[w].exercises, +i); render(); });
-    mv('data-bup', (a,i)=>{ if(i>0) [a[i-1],a[i]] = [a[i],a[i-1]]; });
-    mv('data-bdown', (a,i)=>{ if(i<a.length-1) [a[i+1],a[i]] = [a[i],a[i+1]]; });
-    mv('data-bdel', (a,i)=>{ a.splice(i,1); });
+    const mv = (attr, fn) => el.querySelectorAll(`[${attr}]`).forEach(b=>b.onclick = () => { const [w,i] = b.getAttribute(attr).split(':'); fn(B.days[w], +i); render(); });
+    mv('data-bup', (d,i)=>moveBlock(d, i, -1));
+    mv('data-bdown', (d,i)=>moveBlock(d, i, 1));
+    mv('data-bdel', (d,i)=>removeAt(d, i));
+    mv('data-blink', (d,i)=>{ if(toggleLink(d, i)==='full') toast('3 exercises is the most in one superset'); });
   };
   const fillDay = (w, k) => { const used = new Set(), t = TEMPLATES[k], slots = k==='cardio' ? t.slots : t.slots.slice(0, exCap(+p.minutes));
+    B.days[w].links = [];
     B.days[w].exercises = slots.map(pat=>{ const e = pick(pat, p, Math.random, used); if(!e) return null; used.add(e.id); return e.id; }).filter(Boolean);
     if(!B.days[w].name.trim()) B.days[w].name = BUILD_FILLS[k]; };
   // The exercise picker for one day: search, a body-area filter, and "only what I have".
   const openPicker = w => {
     const P = {q:'', cat:'all', gear:'any', mine: S.buildMine !== false};
     const sh = document.createElement('div'); sh.className = 'bsheet-wrap';
-    const before = [...B.days[w].exercises];   // Cancel puts the day back as it was
+    const before = [...B.days[w].exercises], beforeL = [...(B.days[w].links||[])];   // Cancel puts the day back as it was
     const done = () => { sh.remove(); render(); };
-    const cancel = () => { B.days[w].exercises = before; done(); };
+    const cancel = () => { B.days[w].exercises = before; B.days[w].links = beforeL; done(); };
     const list = () => { const d = B.days[w], q = P.q.trim().toLowerCase(), pats = BUILD_CATS[P.cat][1];
       const rows = EX.filter(e=>!e.ms && e.id!=='cardio-of-your-choice' && (!pats || pats.includes(e.p)) && (!P.mine || canDo(e,p)) && (!BUILD_GEAR[P.gear][1] || BUILD_GEAR[P.gear][1](e)) && (!q || (e.name+' '+(PATTERN_LABEL[e.p]||'')+' '+e.m).toLowerCase().includes(q)))
         .sort((a,b)=>(canDo(b,p)-canDo(a,p)) || a.lvl-b.lvl || a.name.localeCompare(b.name));
@@ -1310,7 +1318,7 @@ function openPlanBuilder(opts={}){
       sh.querySelectorAll('.pkgear').forEach(c=>c.classList.toggle('on', c.dataset.gear===P.gear));
       const n = sh.querySelectorAll('[data-pk]').length; sh.querySelector('.pkcount').textContent = n ? `${n} exercise${n===1?'':'s'}` : '';
       sh.querySelectorAll('[data-pk]').forEach(b=>b.onclick = () => { const a = B.days[w].exercises, id = b.dataset.pk, i = a.indexOf(id);
-        if(i>=0) a.splice(i,1); else { if(a.length>=14){ toast('14 exercises is the most for one day'); return; } a.push(id); }
+        if(i>=0) removeAt(B.days[w], i); else { if(a.length>=14){ toast('14 exercises is the most for one day'); return; } a.push(id); }
         const y = sh.querySelector('.pklist').scrollTop; paint(); sh.querySelector('.pklist').scrollTop = y; }); };
     sh.innerHTML = `<div class="bdim"></div><div class="bsheet pksheet"><div class="grab"></div>
       <div class="row pkhead" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" id="pkCancel">Cancel</button><b style="flex:1;text-align:center;min-width:0"></b><button class="btn primary sm" id="pkDone">Done</button></div>
@@ -1327,7 +1335,7 @@ function openPlanBuilder(opts={}){
     document.body.appendChild(sh); paint();
   };
   const save = async () => {
-    const days = order().filter(w=>B.days[w].exercises.length).map(w=>({key:'custom', name:defName(w), weekday:w, exercises:[...B.days[w].exercises]}));
+    const days = order().filter(w=>B.days[w].exercises.length).map(w=>{ const d = B.days[w]; cleanLinks(d); return {key:'custom', name:defName(w), weekday:w, exercises:[...d.exercises], ...(d.links?{links:[...d.links]}:{})}; });
     if(!days.length){ toast('Add at least one exercise first'); return; }
     el.querySelector('#bSave').disabled = true;
     const cur = prState().active.find(e=>e.mode==='replace'); if(cur) await stopProgram(cur.id, false);
@@ -2763,7 +2771,36 @@ const classicPlan = () => !!(S.account && S.account.prefs && S.account.prefs.cla
 const dateOfWd = (wk, wd) => shiftDate(wk, WEEK.indexOf(wd));
 const DOW3 = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function dayDone(date){ return S.workouts.some(w=>w.date===date && w.exercises.some(e=>!e.prog)); }
-function estMinutes(d, p){ if(d.key==='cardio') return 30; if(d.key==='recovery') return 25; return Math.max(15, Math.round((d.exercises.length*7 + 5)/5)*5); }
+function estMinutes(d, p){ if(d.key==='cardio') return 30; if(d.key==='recovery') return 25; const paired = ssGroups(d.exercises, d.links).filter(g=>g && !g.first).length; return Math.max(15, Math.round((d.exercises.length*7 - paired*3 + 5)/5)*5); }
+// Supersets on plan days: day.links lists the exercises joined to the NEXT one. Up to 3 in a group (a tri-set).
+function ssGroups(ids, links){
+  const L = new Set(links||[]), out = (ids||[]).map(()=>null); let g = 0, i = 0;
+  while(i < out.length){ let j = i; while(j < out.length-1 && L.has(ids[j]) && j-i < 2) j++;
+    if(j > i){ const c = 'ABCDEFGHIJKLMN'[g++]; for(let k=i;k<=j;k++) out[k] = {g:c, tag:c+(k-i+1), n:j-i+1, at:k-i, first:k===i, last:k===j}; }
+    i = j+1; }
+  return out;
+}
+function cleanLinks(d){ const gs = ssGroups(d.exercises, d.links), keep = d.exercises.filter((id,k)=>gs[k] && !gs[k].last); if(keep.length) d.links = keep; else delete d.links; return gs; }
+function toggleLink(d, i){
+  const gs = ssGroups(d.exercises, d.links), L = new Set(d.links||[]);
+  if(gs[i] && gs[i+1] && gs[i].g===gs[i+1].g){ L.delete(d.exercises[i]); d.links = [...L]; cleanLinks(d); return 'split'; }
+  if((gs[i]?.n||1) + (gs[i+1]?.n||1) > 3) return 'full';
+  L.add(d.exercises[i]); d.links = [...L]; cleanLinks(d); return 'joined';
+}
+function ssBlock(d, i){ const g = ssGroups(d.exercises, d.links)[i]; return g ? [i-g.at, i-g.at+g.n-1] : [i, i]; }
+function moveBlock(d, i, dir){
+  const gs = ssGroups(d.exercises, d.links), blocks = [];
+  d.exercises.forEach((id,k)=>{ if(gs[k] && !gs[k].first) blocks[blocks.length-1].push(id); else blocks.push([id]); });
+  const b = blocks.findIndex(bl=>bl.includes(d.exercises[i])), t = b+dir; if(b<0 || t<0 || t>=blocks.length) return;
+  [blocks[b], blocks[t]] = [blocks[t], blocks[b]]; d.exercises = blocks.flat();
+}
+function removeAt(d, i){
+  const id = d.exercises[i], L = new Set(d.links||[]);
+  if(!L.has(id) && i>0) L.delete(d.exercises[i-1]);   // it ended a superset: don't join the one before it to the next exercise
+  L.delete(id); d.exercises.splice(i,1); d.links = [...L]; cleanLinks(d);
+}
+function swapAt(d, i, nid){ const old = d.exercises[i]; d.exercises[i] = nid; if(d.links) d.links = d.links.map(x=>x===old?nid:x); }
+const ssLinkBtn = (on, a, b, attr) => `<button class="sslink ${on?'on':''}" ${attr} aria-pressed="${on}" aria-label="${on?'Split':'Superset'} ${esc(a)} and ${esc(b)}">🔗 Superset${on?' ✓':''}</button>`;
 function lastShort(id){
   const lt = lastTimeOf(id); if(!lt) return '';
   const ex = EXBY[id]||{}, sets = lt.e.sets.filter(s=>s.r||s.w), unit = (ex.p==='cardio'||ex.p==='mobility')?' min':ex.t?'s':'';
@@ -2883,7 +2920,7 @@ function buildPlaySteps(draft, day){
     target = String(target||'').replace(/^[\d–-]+\s*sets?\s*×\s*/i,'').replace(/^\d+\s*×\s*/,'');
     if(/^[\d–-]+$/.test(target.trim())) target = `${target.trim()} reps`;
     const lt = lastTimeOf(e.id), n = e.sets.length || 1, rr = repRange('× '+target);
-    const ssTag = e.prog && e.prog.wk!=null ? (routineItem(e.prog)||{}).ss : null, item = {works:[], restS, cardio, ss: ssTag ? ssTag[0] : null, tag: ssTag};
+    const ssTag = e.ss || (e.prog && e.prog.wk!=null ? (routineItem(e.prog)||{}).ss : null), item = {works:[], restS, cardio, ss: ssTag ? (e.ss?'d':'p')+ssTag[0] : null, tag: ssTag};
     items.push(item);
     for(let j=0;j<n;j++){
       const prev = lt && lt.e.sets[j];
@@ -2997,7 +3034,7 @@ function playWorkout(dayIdx, opts={}){
         ${st.last?`<div class="glast">Last time: ${esc(st.last)}</div>`:''}
         <div class="gcue">${esc(st.cue||'')}</div></div>`;
     } else {
-      main = `<div class="gmain rest"><div class="gtag">${st.type==='warm'?'WARM-UP':st.swap?'SWITCH — NO REST':'REST'}</div>${st.swap && nextWork(idx) ? `<h1>${esc(nextWork(idx).name)}</h1><div class="gsub">Go straight to ${esc(nextWork(idx).ss||'the next move')} — keep your heart rate up.</div>` : ''}
+      main = `<div class="gmain rest"><div class="gtag">${st.type==='warm'?'WARM-UP':st.swap?'SUPERSET · NEXT MOVE':'REST'}</div>${st.swap && nextWork(idx) ? `<h1>${esc(nextWork(idx).name)}</h1><div class="gsub">Set up for ${esc(nextWork(idx).ss||'the next move')}, then go — keep your heart rate up.</div>` : ''}
         ${st.type==='warm'?`<h1>Warm-up</h1><div class="gsub">${esc(st.sub)}</div>`:''}
         <div class="gring ${left<=10?'hurry':''}" style="--p:${left/st.secs}"><span id="gClock">${clock(left)}</span></div>
         ${pl ? `<div class="glog"><span>Set ${prevSet.set+1} · ${esc(prevSet.name)}</span>
@@ -3148,7 +3185,8 @@ function viewPlanDay(){
     $('#logRestDay')?.addEventListener('click', ()=>{ if(ex.some(x=>x.kind==='prog')) startDraft(null, null, wd); else startDraft(null); go('workout'); });
     bindExtraButtons(); return;
   }
-  const pday = progDayInfo(d);
+  const pday = progDayInfo(d), dgs = ssGroups(d.exercises, d.links);
+  const scopeOk = !hasOverride(wk) && !isNext && !prState().active.some(e=>e.mode==='replace'), scope = scopeOk ? (S.planEditScope||'all') : hasOverride(wk) ? 'week' : 'all';
   const notes = (d.intensity==='easy'?['<b>Easy week:</b> stop each set with 3–4 reps in the tank and skip finishers.']:d.intensity==='hard'?['<b>Push harder:</b> add a set to your first two exercises, or go up in weight.']:[])
     .concat(d.key==='recovery'?['<b>Recovery:</b> a gentle yoga flow plus an easy walk. Keep it relaxed.']:d.exercises.length?dayNotes(d,p):[]);
   const exOptions = Object.keys(PATTERN_LABEL).map(pat=>{ const opts = EX.filter(e=>e.p===pat && canDo(e,p) && e.id!=='cardio-of-your-choice' && !e.ms && !d.exercises.includes(e.id)); return opts.length ? `<optgroup label="${PATTERN_LABEL[pat]}">${opts.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
@@ -3156,7 +3194,9 @@ function viewPlanDay(){
     <div class="dayhdr">${back}<h2>${pday ? parseYmd(date).toLocaleDateString(undefined,{weekday:'long'}) : `${wd} · ${esc(d.name)}`}</h2>${ro?'':`<button class="btn sm ${edit?'primary':''}" id="editToggle">${edit?'Done':'✏️ Edit'}</button>`}</div>
     <div class="hint" style="margin:-6px 2px 10px">${parseYmd(date).toLocaleDateString(undefined, pday ? {month:'long',day:'numeric'} : {weekday:'long',month:'short',day:'numeric'})}${done?' · <span style="color:var(--accent)">✓ Logged</span>':''} · ~${dayMin(d,p)} min</div>
     ${edit?`<div class="card editbar"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="small">Move to</span><select class="dowsel2" id="moveDay">${WEEK.map(w=>`<option ${w===wd?'selected':''}>${w}</option>`).join('')}</select><button class="btn sm ghost" id="delDay" style="margin-left:auto">Remove day</button></div>
-      <div class="hint" style="margin-top:6px">Moving onto a day that has a workout swaps the two.</div></div>`:''}
+      <div class="hint" style="margin-top:6px">Moving onto a day that has a workout swaps the two.${d.exercises.length>1?' Tap 🔗 between two exercises to make a superset.':''}</div>
+      ${scopeOk ? `<div class="row" style="gap:6px;margin-top:10px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:none">Changes apply to</span><button class="btn sm ${scope==='all'?'primary':'ghost'}" data-scope="all" aria-pressed="${scope==='all'}">Every week</button><button class="btn sm ${scope==='week'?'primary':'ghost'}" data-scope="week" aria-pressed="${scope==='week'}">This week only</button></div>`
+        : hasOverride(wk) ? `<div class="hint" style="margin-top:6px">You’re changing ${isNext?'next':'this'} week only. Week options → “Use my regular plan” undoes it.</div>` : ''}</div>`:''}
     ${notes.length?`<details class="tips"><summary>🔥 ${notes[0].replace(/<\/?b>/g,'')}${notes.length>1?` <u>${notes.length-1} more tip${notes.length>2?'s':''}</u>`:''}</summary>${notes.slice(1).map(n=>`<div class="small" style="margin-top:6px">${n}</div>`).join('')}</details>`:''}
     ${pday ? progHeroHtml(pday.entry, {date}) + (progDayRows(pday.entry, date).length ? `<div class="card exlist2 pexlist">${progDayRows(pday.entry, date).map((r,i,all)=>{ const key = 'p'+i, last = lastShort(r.e.id), open = S.cueOpen===key;
         const head = r.ss && (i===0 || all[i-1].ss!==r.ss) ? `<div class="sshead"><span class="sstag">${esc(r.ss)}</span> Superset ${esc(r.ss)} · ${all.filter(x=>x.ss===r.ss).length} moves back to back, then rest 60–90 s</div>` : '';
@@ -3165,10 +3205,12 @@ function viewPlanDay(){
         <div class="hint pexfoot">Tap an exercise for how-to tips and a demo video.</div></div>` : `<div class="card">${progBlockHtml(pday.entry)}</div>`)
       + `<div class="hint" style="margin:2px 4px 12px">Part of your ${esc(pday.def.title)} · <a href="#plan" id="toPrograms">change it in Programs</a></div>` : ''}
     <div class="card exlist2" ${pday && !d.exercises.length && !edit?'hidden':''}>
-      ${d.exercises.map((id,ei)=>{ const e = EXBY[id]; if(!e) return ''; const r = rx(e,p), last = lastShort(id);
-        return `<div class="exr ${!edit?'tap':''} ${S.cueOpen===id?'open':''}" ${edit?'':`data-cue="${id}" role="button" tabindex="0" aria-expanded="${S.cueOpen===id}"`}><span class="n">${ei+1}</span><div class="t"><b>${esc(e.name)}</b><span class="rx">${r.text}</span><span class="last">${last||'New'}</span>
+      ${d.exercises.map((id,ei)=>{ const e = EXBY[id]; if(!e) return ''; const r = rx(e,p), last = lastShort(id), g = dgs[ei], nx = EXBY[d.exercises[ei+1]];
+        const head = g && g.first ? `<div class="sshead"><span class="sstag">${g.g}</span> ${g.n===3?'Tri-set':'Superset'} ${g.g} · ${g.n} moves back to back, 15 s between, then rest</div>` : '';
+        const link = edit && nx ? ssLinkBtn(!!(g && dgs[ei+1] && dgs[ei+1].g===g.g), e.name, nx.name, `data-dlink="${ei}"`) : '';
+        return `${head}<div class="exr ${!edit?'tap':''} ${g?'ssrow':''} ${S.cueOpen===id?'open':''}" ${edit?'':`data-cue="${id}" role="button" tabindex="0" aria-expanded="${S.cueOpen===id}"`}><span class="n">${g?g.tag:ei+1}</span><div class="t"><b>${esc(e.name)}</b><span class="rx">${r.text}</span><span class="last">${last||'New'}</span>
           ${S.cueOpen===id ? exInfoHtml(e) : ''}</div>
-          ${edit?`<div class="exbtns"><button class="iconbtn" data-swap="${di}:${ei}" aria-label="Swap ${esc(e.name)}">${ICON_SWAP}</button><button class="iconbtn" data-delex="${di}:${ei}" aria-label="Remove ${esc(e.name)}">${ICON_X}</button></div>`:`<span class="xchev" aria-hidden="true">${S.cueOpen===id?'−':'+'}</span>`}</div>`; }).join('') || '<div class="small muted" style="padding:10px 0">No exercises yet — tap Edit to add some.</div>'}
+          ${edit?`<div class="exbtns"><button class="iconbtn" data-swap="${di}:${ei}" aria-label="Swap ${esc(e.name)}">${ICON_SWAP}</button><button class="iconbtn" data-delex="${di}:${ei}" aria-label="Remove ${esc(e.name)}">${ICON_X}</button></div>`:`<span class="xchev" aria-hidden="true">${S.cueOpen===id?'−':'+'}</span>`}</div>${link}`; }).join('') || '<div class="small muted" style="padding:10px 0">No exercises yet — tap Edit to add some.</div>'}
       ${edit?`<select id="addEx" style="margin-top:10px"><option value="">+ Add an exercise…</option>${exOptions}</select>`:''}
     </div>
     ${ex.length?`<div class="hint" style="margin:4px 2px 6px">ALSO ${date===today?'TODAY':'THIS DAY'}</div>${ex.map(x=>extraRow(x, !isNext && date===today)).join('')}`:''}
@@ -3181,17 +3223,23 @@ function viewPlanDay(){
   $('#logThis')?.addEventListener('click', ()=>{ startDraft(di); go('workout'); });
   $('#playThis')?.addEventListener('click', ()=>playWorkout(di));
   const save = async msg => { await savePlanEditQuiet(); if(msg) toast(msg); const y=window.scrollY; viewPlan(); window.scrollTo(0,y); };
-  document.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async ()=>{ const [a,ei]=b.dataset.swap.split(':').map(Number), cur=EXBY[d.exercises[ei]];
-    const nx = pick(cur.p, p, Math.random, new Set(d.exercises)); if(!nx || nx.id===cur.id){ toast('No other options with your equipment — add more in Profile'); return; }
-    d.exercises[ei] = nx.id; await save(`Swapped in ${nx.name}`); });
-  document.querySelectorAll('[data-delex]').forEach(b=>b.onclick=async ()=>{ const ei=+b.dataset.delex.split(':')[1], n=EXBY[d.exercises[ei]]?.name; d.exercises.splice(ei,1); await save(`Removed ${n}`); });
-  $('#addEx')?.addEventListener('change', async e=>{ if(!e.target.value) return; d.exercises.push(e.target.value); await save(`Added ${EXBY[e.target.value].name}`); });
-  $('#moveDay')?.addEventListener('change', async e=>{ const to=e.target.value, from=d.weekday; if(to===from) return; const other=pl.days.find(x=>x!==d && x.weekday===to);
+  // "This week only": copy the regular plan into this week before the first change, then change the copy.
+  const target = async () => { if(scope==='week' && !hasOverride(wk)){ await setWeekPlan(wk, clonePlanDays(S.account.plan.days), 'edited'); }
+    const pl2 = plan(); return {pl: pl2, d: pl2.days.find(x=>x.weekday===wd) || d}; };
+  document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{ S.planEditScope = b.dataset.scope; const y=window.scrollY; viewPlan(); window.scrollTo(0,y); });
+  document.querySelectorAll('[data-dlink]').forEach(b=>b.onclick=async ()=>{ const {d:dd} = await target(), r = toggleLink(dd, +b.dataset.dlink);
+    if(r==='full'){ toast('3 exercises is the most in one superset'); return; } await save(r==='split' ? 'Superset split' : 'Superset made — 15 s between, then rest'); });
+  document.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async ()=>{ const ei=+b.dataset.swap.split(':')[1], {d:dd} = await target(), cur=EXBY[dd.exercises[ei]];
+    const nx = pick(cur.p, p, Math.random, new Set(dd.exercises)); if(!nx || nx.id===cur.id){ toast('No other options with your equipment — add more in Profile'); return; }
+    swapAt(dd, ei, nx.id); await save(`Swapped in ${nx.name}`); });
+  document.querySelectorAll('[data-delex]').forEach(b=>b.onclick=async ()=>{ const ei=+b.dataset.delex.split(':')[1], {d:dd} = await target(), n=EXBY[dd.exercises[ei]]?.name; removeAt(dd, ei); await save(`Removed ${n}`); });
+  $('#addEx')?.addEventListener('change', async e=>{ if(!e.target.value) return; const {d:dd} = await target(); dd.exercises.push(e.target.value); await save(`Added ${EXBY[e.target.value].name}`); });
+  $('#moveDay')?.addEventListener('change', async e=>{ const to=e.target.value; if(to===wd) return; const {pl, d} = await target(), from=d.weekday, other=pl.days.find(x=>x!==d && x.weekday===to);
     const moveProg = (day,a,b2) => { if(!day.prog) return; const en = prState().active.find(x=>x.id===day.prog); if(en) en.days = en.days.map(w=>w===a?b2:w).sort((x,y)=>WEEK.indexOf(x)-WEEK.indexOf(y)); };
     d.weekday=to; moveProg(d,from,to); if(other){ other.weekday=from; moveProg(other,to,from); } sortDays(pl); S.planDay = to;
     await save(other?`Swapped with ${other.name}`:`Moved to ${to}`); });
   $('#delDay')?.addEventListener('click', async e=>{ const b=e.currentTarget; if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Tap again to remove'; return; }
-    pl.days.splice(pl.days.indexOf(d),1); S.planDay=null; S.planEdit=false; await save(`${wd} is a rest day now`); });
+    const t = await target(); t.pl.days.splice(t.pl.days.indexOf(t.d),1); S.planDay=null; S.planEdit=false; await save(`${wd} is a rest day now`); });
   bindExtraButtons();
 }
 async function savePlanEditQuiet(){ plan().edited = true; await saveAccount(); }
@@ -4902,7 +4950,7 @@ function widgetPlanData(){
         startDraft(i, date); const works = buildPlaySteps(S.draft, d).filter(x=>x.type==='work'), info = progDayInfo(d);
         const x = S.draft.exercises.map((e,k)=>({e,k})).filter(({e})=>EXBY[e.id] && !(e.prog && (e.prog.flow || prDef(e.prog.id)?.kind==='meditate')))
           .map(({e,k})=>{ const ws = works.filter(q=>q.di===k), w = ws[0] || {}, u = usesWeight(EXBY[e.id]);
-            return {id:e.id, n:EXBY[e.id].name, s:e.sets.length||1, r:String(w.target||'').slice(0,24), ...(u ? {u:1, ws:ws.map(q=>num(q.weight)||0).slice(0,10)} : {})}; });
+            return {id:e.id, n:((w.ss ? w.ss+' · ' : '') + EXBY[e.id].name).slice(0,60), s:e.sets.length||1, r:String(w.target||'').slice(0,24), ...(u ? {u:1, ws:ws.map(q=>num(q.weight)||0).slice(0,10)} : {})}; });
         if(x.length) days.push({d:date, n:(info?.sub || d.name || 'Workout').slice(0,40), p:(info?.def?.title || '').slice(0,48), m:info?.minutes || profile().minutes || 30, x:x.slice(0,14)});
       });
     }
@@ -5291,7 +5339,7 @@ function workoutSummaryHtml(w){
   return `<div class="cal-w">
     <div class="row" style="justify-content:space-between"><b>${esc(w.dayName)}</b><button class="btn sm ghost danger" data-delw="${esc(w.id)}" style="padding:2px 4px">Delete</button></div>
     <div class="hint">${w.exercises.length} exercise${w.exercises.length===1?'':'s'} · ${sets} set${sets===1?'':'s'}${w.cardioMin?` · ${w.cardioMin} min cardio`:''}${w.effort?` · effort ${w.effort}/10`:''}</div>
-    <div class="small" style="margin-top:6px">${w.exercises.map(e=>`<div><span>${esc(e.name)}</span> <span class="muted">— ${e.sets.map(s=>fmtSet(s,EXBY[e.id]||{p:e.pattern})).join(', ')}</span></div>`).join('')}</div>
+    <div class="small" style="margin-top:6px">${w.exercises.map(e=>`<div>${e.ss?`<b class="sstag">${esc(e.ss)}</b> `:''}<span>${esc(e.name)}</span> <span class="muted">— ${e.sets.map(s=>fmtSet(s,EXBY[e.id]||{p:e.pattern})).join(', ')}</span></div>`).join('')}</div>
     ${w.notes?`<div class="small muted" style="margin-top:6px">“${esc(w.notes)}”</div>`:''}
   </div>`;
 }
@@ -5382,7 +5430,7 @@ function startDraft(dayIdx, date, restWeekday){
       ...progs.flatMap(e=>progDraftEntries(e, null, date || todayStr())),
       // milestone practice first (while you're fresh)
       ...(dayIdx!=null ? (msDayMap()[dayIdx]||[]) : restMs).map(m=>{ const lv=msDef(m.id).levels[m.level]; return {id:lv.ex, sets:blankSets(EXBY[lv.ex], lv.sets||3), ms:{id:m.id, level:m.level}}; }),
-      ...(day ? day.exercises.filter(id=>EXBY[id]).map(id=>({id, sets:blankSets(EXBY[id], rx(EXBY[id],p).sets), ...(canAddWeight(EXBY[id]) && lastHadWeight(id) ? {addWeight:true} : {})})) : []),
+      ...(day ? (()=>{ const gs = ssGroups(day.exercises, day.links); return day.exercises.map((id,k)=>({id,k})).filter(({id})=>EXBY[id]).map(({id,k})=>({id, sets:blankSets(EXBY[id], rx(EXBY[id],p).sets), ...(gs[k]?{ss:gs[k].tag}:{}), ...(canAddWeight(EXBY[id]) && lastHadWeight(id) ? {addWeight:true} : {})})); })() : []),
     ],
     cardioMin:'', effort:'', notes:'',
   };
@@ -5459,7 +5507,7 @@ function logExHtml(e, i, p){
     : prd ? (plv ? `${prd.icon} ${prd.tracks[e.prog.track].label}: ${plv.plan} · move up at ${plv.goal.reps||plv.goal.secs}${plv.goal.secs?' s':''} on all ${plv.goal.sets||1} sets` : `${prd.icon} ${esc(e.label||prd.title)} — minutes`)
     : p && ex.p!=='mobility' ? rx(ex,p).text : '';
   return `<div class="logex ${e.ms?'msx':''} ${e.prog?'prx':''}">
-    <div class="top"><div class="t"><div style="font-weight:600">${esc(ex.name)}</div>
+    <div class="top"><div class="t"><div style="font-weight:600">${e.ss?`<span class="sstag">${esc(e.ss)}</span> `:''}${esc(ex.name)}</div>
       <div class="hint">${target?(mlv||prd?target:`Target ${target}`):''}${L?`${target?' · ':''}Last (${L.date.slice(5).replace('-','/')}): ${L.sets.map(s=>fmtSet(s,ex)).join(', ')}`:''}</div></div>
       <button class="iconbtn" data-act="delex" data-i="${i}" aria-label="Remove exercise">✕</button></div>
     <div class="sets">${e.sets.map((s,si)=>`<div class="setrow ${fields.length===1?'one':''}"><div class="n">${si+1}</div>
@@ -5470,7 +5518,7 @@ function logExHtml(e, i, p){
 }
 async function saveWorkout(){
   const d = S.draft;
-  const exercises = d.exercises.map(e=>({id:e.id, name:e.prog&&e.prog.flow ? `Yoga: ${prDef(e.prog.id).flows.find(f=>f.id===e.prog.flow)?.name||'flow'}` : EXBY[e.id].name, pattern:EXBY[e.id].p, ...(e.ms?{ms:e.ms}:{}), ...(e.prog?{prog:e.prog}:{}),
+  const exercises = d.exercises.map(e=>({id:e.id, name:e.prog&&e.prog.flow ? `Yoga: ${prDef(e.prog.id).flows.find(f=>f.id===e.prog.flow)?.name||'flow'}` : EXBY[e.id].name, pattern:EXBY[e.id].p, ...(e.ms?{ms:e.ms}:{}), ...(e.prog?{prog:e.prog}:{}), ...(e.ss?{ss:e.ss}:{}),
     sets:e.sets.filter(s=>num(s.r)>0).map(s=>{ const o={r:num(s.r)}; if((usesWeight(EXBY[e.id]) || e.addWeight) && num(s.w)>0) o.w=num(s.w); return o; })})).filter(e=>e.sets.length);
   const cardioMin = num(d.cardioMin);
   if(!exercises.length && !cardioMin){ $('#lerr').textContent = 'Enter reps (or time) for at least one set before saving.'; return; }
