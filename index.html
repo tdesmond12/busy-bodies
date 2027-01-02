@@ -1271,7 +1271,9 @@ function openPlanBuilder(opts={}){
         ${main ? `<p class="hint" style="margin:4px 2px 0">Saving replaces ${esc(prDef(main.id).title)} as your plan. Your history stays, and extras like stretches and milestones stay on.</p>` : ''}
       </div>`;
     const body = el.querySelector('.bbody'); body.scrollTop = y;
-    el.querySelector('#bCancel').onclick = () => { if(total() && !el.dataset.armed){ el.dataset.armed = '1'; toast('Tap Cancel again to discard this plan'); setTimeout(()=>delete el.dataset.armed, 3000); return; } close(); };
+    el.querySelector('#bCancel').onclick = () => { const b = el.querySelector('#bCancel');
+      if(total() && !el.dataset.armed){ el.dataset.armed = '1'; b.textContent = 'Discard?'; b.classList.add('danger'); setTimeout(()=>{ delete el.dataset.armed; b.textContent = 'Cancel'; b.classList.remove('danger'); }, 3000); return; }
+      close(); toast('Plan not changed'); };
     el.querySelector('#bSave').onclick = save;
     el.querySelectorAll('[data-btog]').forEach(b=>b.onclick = () => { const w = b.dataset.btog;
       if(B.days[w]){ if(B.days[w].exercises.length && b.dataset.armed!=='1'){ b.dataset.armed='1'; toast(`Tap ${w} again to remove it and its ${B.days[w].exercises.length} exercises`); return; } delete B.days[w]; }
@@ -1292,7 +1294,9 @@ function openPlanBuilder(opts={}){
   const openPicker = w => {
     const P = {q:'', cat:'all', gear:'any', mine: S.buildMine !== false};
     const sh = document.createElement('div'); sh.className = 'bsheet-wrap';
+    const before = [...B.days[w].exercises];   // Cancel puts the day back as it was
     const done = () => { sh.remove(); render(); };
+    const cancel = () => { B.days[w].exercises = before; done(); };
     const list = () => { const d = B.days[w], q = P.q.trim().toLowerCase(), pats = BUILD_CATS[P.cat][1];
       const rows = EX.filter(e=>!e.ms && e.id!=='cardio-of-your-choice' && (!pats || pats.includes(e.p)) && (!P.mine || canDo(e,p)) && (!BUILD_GEAR[P.gear][1] || BUILD_GEAR[P.gear][1](e)) && (!q || (e.name+' '+(PATTERN_LABEL[e.p]||'')+' '+e.m).toLowerCase().includes(q)))
         .sort((a,b)=>(canDo(b,p)-canDo(a,p)) || a.lvl-b.lvl || a.name.localeCompare(b.name));
@@ -1300,7 +1304,7 @@ function openPlanBuilder(opts={}){
         return `<button class="pkrow ${on?'on':''}" data-pk="${e.id}" aria-pressed="${on}"><span class="pkt"><b>${esc(e.name)}</b><span class="hint">${esc(e.m || PATTERN_LABEL[e.p] || '')} · ${LEVEL_WORD[e.lvl]} · ${ok ? esc(needsText(e)) : 'needs '+esc(needsText(e))}</span></span><span class="pkmark" aria-hidden="true">${on?'✓':'+'}</span></button>`; }).join('')
         : `<p class="hint" style="text-align:center;margin:18px 0">${P.mine ? 'Nothing here fits your equipment. Turn off “Only what I have” to see everything.' : 'No exercises match.'}</p>`; };
     const paint = () => { const d = B.days[w];
-      sh.querySelector('.pkhead b').textContent = `${defName(w)} (${w}) · ${d.exercises.length} picked`;
+      sh.querySelector('.pkhead b').textContent = `${w} · ${d.exercises.length} picked`;
       sh.querySelector('.pklist').innerHTML = list();
       sh.querySelectorAll('.pkcat').forEach(c=>c.classList.toggle('on', c.dataset.cat===P.cat));
       sh.querySelectorAll('.pkgear').forEach(c=>c.classList.toggle('on', c.dataset.gear===P.gear));
@@ -1309,13 +1313,13 @@ function openPlanBuilder(opts={}){
         if(i>=0) a.splice(i,1); else { if(a.length>=14){ toast('14 exercises is the most for one day'); return; } a.push(id); }
         const y = sh.querySelector('.pklist').scrollTop; paint(); sh.querySelector('.pklist').scrollTop = y; }); };
     sh.innerHTML = `<div class="bdim"></div><div class="bsheet pksheet"><div class="grab"></div>
-      <div class="row pkhead" style="justify-content:space-between;gap:8px"><b></b><button class="btn primary sm" id="pkDone">Done</button></div>
+      <div class="row pkhead" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" id="pkCancel">Cancel</button><b style="flex:1;text-align:center;min-width:0"></b><button class="btn primary sm" id="pkDone">Done</button></div>
       <input type="search" id="pkQ" placeholder="Search exercises" autocomplete="off" style="margin-top:8px">
       <div class="pkcats">${Object.entries(BUILD_CATS).map(([k,[l]])=>`<button class="pkcat" data-cat="${k}">${l}</button>`).join('')}</div>
       <div class="pkcats">${Object.entries(BUILD_GEAR).map(([k,[l]])=>`<button class="pkcat pkgear" data-gear="${k}">${l}</button>`).join('')}</div>
       <label class="row small" style="gap:8px;margin:8px 2px;align-items:center;flex-wrap:nowrap"><input type="checkbox" id="pkMine" style="width:auto;margin:0;flex:none" ${P.mine?'checked':''}> Only what I have (${esc(gearSummary(p))})</label>
       <div class="hint pkcount" style="margin:0 2px 4px"></div><div class="pklist"></div></div>`;
-    sh.querySelector('.bdim').onclick = done; sh.querySelector('#pkDone').onclick = done;
+    sh.querySelector('.bdim').onclick = done; sh.querySelector('#pkDone').onclick = done; sh.querySelector('#pkCancel').onclick = cancel;
     sh.querySelector('#pkQ').oninput = e => { P.q = e.target.value; paint(); };
     sh.querySelector('#pkMine').onchange = e => { P.mine = e.target.checked; S.buildMine = P.mine; paint(); };
     sh.querySelectorAll('.pkcat:not(.pkgear)').forEach(c=>c.onclick = () => { P.cat = c.dataset.cat; paint(); });
